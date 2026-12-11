@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ProteinPlaner">
+<meta name="theme-color" content="#2f7d4f">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<title>ProteinPlaner</title>
+<style>
+  :root { --green:#2f7d4f; --green-d:#1f5e3a; --green-l:#e7f2ea; --bg:#f4f5f2; --muted:#6b7280; --line:#e5e7eb; --warn:#b45309; --warn-l:#fdf3e4; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:#1f2937; font-family:-apple-system,system-ui,sans-serif; font-size:16px; }
+  header { position:sticky; top:0; z-index:5; background:var(--green); color:#fff; padding:calc(env(safe-area-inset-top) + 10px) 16px 10px; }
+  header h1 { margin:0; font-size:1.1rem; }
+  header .sub { font-size:.78rem; opacity:.85; margin-top:2px; }
+  main { padding:12px 14px calc(env(safe-area-inset-bottom) + 84px); max-width:680px; margin:auto; }
+  nav { position:fixed; bottom:0; left:0; right:0; z-index:5; background:#fff; border-top:1px solid var(--line); display:flex; padding-bottom:env(safe-area-inset-bottom); }
+  nav[hidden] { display:none; }
+  nav button { flex:1; border:0; background:none; padding:9px 0 7px; font:inherit; font-size:.72rem; color:var(--muted); }
+  nav button .ic { display:block; font-size:1.35rem; line-height:1.4; }
+  nav button.on { color:var(--green); font-weight:600; }
+  .card { background:#fff; border-radius:14px; padding:12px 14px; margin:10px 0; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .day.today { outline:2px solid var(--green); }
+  .day h2 { margin:0 0 4px; font-size:1rem; color:var(--green-d); }
+  .day .tot { font-size:.75rem; color:var(--muted); margin-bottom:4px; }
+  .meal { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); }
+  .meal:first-of-type { border-top:0; }
+  .meal .slot { width:84px; flex-shrink:0; font-size:.78rem; color:var(--muted); }
+  .meal .nm { flex:1; font-weight:500; }
+  .meal .chev { color:#c4c7cc; }
+  .off { text-decoration:line-through; color:var(--muted); }
+  .tag { display:inline-block; font-size:.68rem; border-radius:6px; padding:1px 6px; margin-left:4px; vertical-align:middle; font-weight:600; }
+  .t-rest { background:var(--warn-l); color:var(--warn); }
+  .t-plus { background:var(--green-l); color:var(--green-d); }
+  .t-off { background:#ececea; color:var(--muted); }
+  h3 { font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:16px 2px 4px; }
+  .btn { display:block; width:100%; border:0; border-radius:12px; padding:13px; font:inherit; font-weight:600; background:var(--green); color:#fff; margin-top:8px; }
+  .btn.sec { background:var(--green-l); color:var(--green-d); }
+  .btn.ok { background:var(--green-d); }
+  .row { display:flex; gap:8px; }
+  .row .btn { flex:1; }
+  .item { display:flex; align-items:center; gap:12px; padding:10px 2px; border-top:1px solid var(--line); }
+  .item:first-child { border-top:0; }
+  .item input { width:24px; height:24px; accent-color:var(--green); flex-shrink:0; }
+  .item .amt { font-weight:600; min-width:84px; }
+  .item.done .amt, .item.done .nm { color:var(--muted); text-decoration:line-through; }
+  .muted { color:var(--muted); font-size:.82rem; }
+  .hint { background:var(--warn-l); color:var(--warn); border-radius:10px; padding:9px 11px; font-size:.9rem; margin:10px 0; }
+  .lines { list-style:none; padding:0; margin:0; }
+  .lines li { padding:7px 0; border-top:1px solid var(--line); }
+  .lines li:first-child { border-top:0; }
+  ol.steps { padding-left:1.25rem; margin:4px 0; }
+  ol.steps li { margin:8px 0; line-height:1.45; }
+  #detail { position:fixed; inset:0; z-index:10; background:var(--bg); overflow-y:auto; -webkit-overflow-scrolling:touch; display:none; }
+  #detail.show { display:block; }
+  #detail .top { position:sticky; top:0; background:var(--green); color:#fff; padding:calc(env(safe-area-inset-top) + 8px) 12px 10px; display:flex; align-items:center; gap:8px; }
+  #detail .top button { border:0; background:rgba(255,255,255,.18); color:#fff; border-radius:10px; padding:7px 12px; font:inherit; font-weight:600; }
+  #detail .top .t { flex:1; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #detail .body { padding:10px 14px calc(env(safe-area-inset-bottom) + 30px); max-width:680px; margin:auto; }
+  #detail h2 { margin:6px 0 2px; color:var(--green-d); font-size:1.25rem; }
+  .rec { display:flex; justify-content:space-between; gap:8px; padding:11px 0; border-top:1px solid var(--line); }
+  .rec:first-child { border-top:0; }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 78px); background:#1f2937; color:#fff; padding:9px 14px; border-radius:20px; font-size:.85rem; z-index:20; opacity:0; transition:opacity .25s; pointer-events:none; }
+  .toast.show { opacity:.95; }
+  input[type=url] { width:100%; font:inherit; padding:10px; border:1px solid var(--line); border-radius:10px; }
+</style>
+</head>
+<body>
+<header><h1 id="title">ProteinPlaner</h1><div class="sub" id="sub">Lade …</div></header>
+<main id="main"><div class="card muted">Lade Wochenplan …</div></main>
+<nav id="nav" hidden>
+  <button data-tab="week" class="on"><span class="ic">📅</span>Woche</button>
+  <button data-tab="shop"><span class="ic">🛒</span>Einkauf</button>
+  <button data-tab="recipes"><span class="ic">🍳</span>Rezepte</button>
+</nav>
+<div id="detail"><div class="top"><button id="back">‹ Zurück</button><div class="t" id="dtitle"></div><button id="wake" hidden>Display an</button></div><div class="body" id="dbody"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+const KEY_STORE = 'pp-key', PLAN_STORE = 'pp-last-plan';
+let plan = null, tab = 'week', wakeLock = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600); }
+
+function b64ToBytes(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+  const bin = atob(s); const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function keyFromHash() {
+  const m = /[#&]k=([A-Za-z0-9_-]{20,})/.exec(location.hash);
+  return m ? m[1] : null;
+}
+
+function currentKey() {
+  const fromHash = keyFromHash();
+  if (fromHash) { localStorage.setItem(KEY_STORE, fromHash); return fromHash; }
+  return localStorage.getItem(KEY_STORE);
+}
+
+async function decrypt(envelope, keyText) {
+  const key = await crypto.subtle.importKey('raw', b64ToBytes(keyText), 'AES-GCM', false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(envelope.iv) }, key, b64ToBytes(envelope.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+async function load(silent) {
+  const keyText = currentKey();
+  if (!keyText) return showKeyScreen();
+  let envelope = null, offline = false;
+  try {
+    const res = await fetch('plan.enc.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    envelope = await res.json();
+    localStorage.setItem(PLAN_STORE, JSON.stringify(envelope));
+  } catch (e) {
+    const saved = localStorage.getItem(PLAN_STORE);
+    if (saved) { envelope = JSON.parse(saved); offline = true; }
+  }
+  if (!envelope) {
+    if (!silent) $('main').innerHTML = '<div class="card">Noch kein Plan da oder keine Verbindung. Bitte später erneut öffnen.</div>';
+    return;
+  }
+  let data;
+  try { data = await decrypt(envelope, keyText); }
+  catch (e) { return showKeyScreen('Der Schlüssel passt nicht (wurde in der App ein neuer Link erzeugt?). Bitte den QR-Code neu scannen.'); }
+  const changed = plan && (plan.id !== data.id || plan.publishedAt !== data.publishedAt);
+  plan = data;
+  $('nav').hidden = false;
+  $('title').textContent = plan.title;
+  const when = new Date(plan.publishedAt).toLocaleString('de-DE', { weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+  $('sub').textContent = (offline ? 'Offline · ' : '') + 'Stand ' + when;
+  render();
+  if (changed && silent) toast('Neuer Stand geladen');
+}
+
+function showKeyScreen(msg) {
+  $('nav').hidden = true;
+  $('title').textContent = 'ProteinPlaner';
+  $('sub').textContent = 'Einrichtung';
+  $('main').innerHTML = `<div class="card">
+    <p>${esc(msg || 'Zum Entschlüsseln fehlt der Schlüssel.')}</p>
+    <p class="muted">Am PC in der ProteinPlaner-App auf „📱 Aufs iPhone“ klicken und den QR-Code mit der Kamera scannen. Wenn du diese Seite vom Home-Bildschirm geöffnet hast: den Link aus Safari kopieren und hier einfügen.</p>
+    <input type="url" id="linkIn" placeholder="https://…#k=…">
+    <button class="btn" id="linkOk">Übernehmen</button></div>`;
+  $('linkOk').onclick = () => {
+    const m = /[#&]k=([A-Za-z0-9_-]{20,})/.exec($('linkIn').value || '');
+    if (!m) return toast('Im Link fehlt „#k=…“');
+    localStorage.setItem(KEY_STORE, m[1]); load();
+  };
+}
+
+// ------------------------------------------------------------ Ansichten
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  if (tab === 'week') renderWeek(); else if (tab === 'shop') renderShop(); else renderRecipes();
+}
+
+function todayIso() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+function mealTags(m) {
+  if (m.skipped) return '<span class="tag t-off">auswärts</span>';
+  let t = '';
+  if (m.leftover) t += '<span class="tag t-rest">Reste</span>';
+  if (m.cooksForTomorrow) t += '<span class="tag t-plus">+ morgen</span>';
+  if (m.absent) t += `<span class="tag t-off">ohne ${esc(m.absent.join(', '))}</span>`;
+  return t;
+}
+
+function renderWeek() {
+  const today = todayIso();
+  let h = '';
+  if (plan.persons?.length) h += `<div class="card muted">${plan.persons.map(p => `<b>${esc(p.name)}</b>: Ziel ${Math.round(p.targetKcal)} kcal · ${Math.round(p.targetProtein)} g Protein`).join('<br>')}${plan.wishes ? '<br>Wünsche: ' + esc(plan.wishes) : ''}${plan.style ? '<br>Vorgaben: ' + esc(plan.style) : ''}</div>`;
+  plan.days.forEach((d, di) => {
+    h += `<div class="card day${d.date === today ? ' today' : ''}" id="day-${d.date}"><h2>${esc(d.label)}${d.date === today ? ' · heute' : ''}</h2><div class="tot">${d.totals.map(esc).join(' · ')}</div>`;
+    d.meals.forEach((m, mi) => {
+      h += `<div class="meal" data-d="${di}" data-m="${mi}"><div class="slot">${esc(m.slot)}</div><div class="nm"><span class="${m.skipped ? 'off' : ''}">${esc(m.name)}</span>${mealTags(m)}</div><div class="chev">›</div></div>`;
+    });
+    h += '</div>';
+  });
+  $('main').innerHTML = h;
+  $('main').querySelectorAll('.meal').forEach(el => el.onclick = () => openMeal(+el.dataset.d, +el.dataset.m));
+  const t = $('day-' + today);
+  if (t && !renderWeek.scrolled) { renderWeek.scrolled = true; t.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); }
+}
+
+function checksKey() { return 'pp-checks-' + plan.id; }
+function getChecks() {
+  try { const s = localStorage.getItem(checksKey()); if (s) return JSON.parse(s); } catch (e) {}
+  const c = {}; plan.shopping.forEach(g => g.items.forEach(i => { if (i.have) c[i.key] = true; })); return c;
+}
+function setChecks(c) { localStorage.setItem(checksKey(), JSON.stringify(c)); }
+
+function notesText(withHeadings) {
+  const c = getChecks(); const out = [];
+  plan.shopping.forEach(g => {
+    const open = g.items.filter(i => !c[i.key]);
+    if (!open.length) return;
+    if (withHeadings) { if (out.length) out.push(''); out.push(g.category); }
+    open.forEach(i => out.push(i.amount + ' ' + i.name));
+  });
+  return out.join('\n');
+}
+
+function legacyCopy(text) {
+  // Älterer Weg, den iOS-Safari auch ohne Clipboard-API kennt (contentEditable + Auswahl).
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.contentEditable = 'true'; ta.readOnly = false;
+  ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.width = '1px'; ta.style.height = '1px'; ta.style.opacity = '0.01'; ta.style.fontSize = '16px';
+  document.body.appendChild(ta);
+  const range = document.createRange(); range.selectNodeContents(ta);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  sel.removeAllRanges(); document.body.removeChild(ta);
+  return ok;
+}
+
+function showManualCopy(text) {
+  showDetail('Zum Kopieren', `<div class="hint">Automatisches Kopieren hat nicht geklappt. Der Text ist unten markiert: einmal hineintippen → <b>Kopieren</b>. Oder zurück und <b>„Teilen“</b> → Notizen.</div><textarea id="manual" style="width:100%;height:60vh;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px">${esc(text)}</textarea>`);
+  const m = $('manual'); m.focus(); m.select(); m.setSelectionRange(0, text.length);
+}
+
+function copied(btn) {
+  const old = btn.textContent; btn.textContent = '✓ Kopiert – jetzt in Notizen einsetzen'; btn.classList.add('ok');
+  setTimeout(() => { btn.textContent = old; btn.classList.remove('ok'); }, 3500);
+}
+
+async function copyText(text, btn) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); return copied(btn); } catch (e) { /* weiter mit dem älteren Weg */ }
+  }
+  if (legacyCopy(text)) return copied(btn);
+  showManualCopy(text);
+}
+
+async function shareText(text) {
+  if (!navigator.share) return toast('Teilen wird hier nicht unterstützt – bitte „Kopieren“');
+  try { await navigator.share({ text }); } catch (e) { /* abgebrochen */ }
+}
+
+function renderShop() {
+  const c = getChecks();
+  const total = plan.shopping.reduce((n, g) => n + g.items.length, 0);
+  const done = plan.shopping.reduce((n, g) => n + g.items.filter(i => c[i.key]).length, 0);
+  let h = `<div class="card">
+    <div class="row"><button class="btn" id="cp">📋 Für Notizen kopieren</button><button class="btn sec" id="sh">⬆︎ Teilen</button></div>
+    <button class="btn sec" id="cph">mit Abteilungs-Überschriften kopieren</button>
+    <p class="muted" style="margin:10px 0 0">In <b>Notizen</b>: neue Notiz → <b>Einsetzen</b> → lange drücken → <i>Alles auswählen</i> → <b>Abhak-Symbol</b> ☑︎. Abgehakte Einträge hier werden nicht mitkopiert. Über „Teilen“ geht es auch direkt an Notizen oder Erinnerungen.</p>
+    <p class="muted" style="margin:6px 0 0">${total - done} von ${total} noch zu kaufen${done ? ` · <a href="#" id="reset">Haken zurücksetzen</a>` : ''}</p></div>`;
+  plan.shopping.forEach(g => {
+    h += `<h3>${esc(g.category)}</h3><div class="card">`;
+    g.items.forEach(i => {
+      h += `<label class="item${c[i.key] ? ' done' : ''}"><input type="checkbox" data-k="${esc(i.key)}"${c[i.key] ? ' checked' : ''}><span class="amt">${esc(i.amount)}</span><span class="nm">${esc(i.name)}</span></label>`;
+    });
+    h += '</div>';
+  });
+  $('main').innerHTML = h;
+  $('cp').onclick = e => copyText(notesText(false), e.currentTarget);
+  $('cph').onclick = e => copyText(notesText(true), e.currentTarget);
+  $('sh').onclick = () => shareText(notesText(false));
+  if ($('reset')) $('reset').onclick = e => { e.preventDefault(); setChecks({}); renderShop(); };
+  $('main').querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => {
+    const cc = getChecks(); if (cb.checked) cc[cb.dataset.k] = true; else delete cc[cb.dataset.k]; setChecks(cc);
+    cb.closest('.item').classList.toggle('done', cb.checked);
+  });
+}
+
+function occurrences(id) {
+  const out = [];
+  plan.days.forEach((d, di) => d.meals.forEach((m, mi) => { if (m.recipe === id) out.push({ d, di, m, mi }); }));
+  return out;
+}
+
+function renderRecipes() {
+  const groups = {};
+  plan.recipes.forEach(r => (groups[r.category] = groups[r.category] || []).push(r));
+  let h = '';
+  Object.keys(groups).forEach(cat => {
+    h += `<h3>${esc(cat)}</h3><div class="card">`;
+    groups[cat].forEach(r => {
+      const when = occurrences(r.id).filter(o => !o.m.skipped && !o.m.leftover).map(o => o.d.label.split(',')[0].slice(0, 2)).join(', ');
+      h += `<div class="rec" data-id="${esc(r.id)}"><div><div style="font-weight:500">${esc(r.name)}</div><div class="muted">${r.minutes} Min.${when ? ' · ' + esc(when) : ''}</div></div><div class="chev">›</div></div>`;
+    });
+    h += '</div>';
+  });
+  $('main').innerHTML = h;
+  $('main').querySelectorAll('.rec').forEach(el => el.onclick = () => openRecipe(el.dataset.id));
+}
+
+// ------------------------------------------------------------ Detail
+function recipeById(id) { return plan.recipes.find(r => r.id === id); }
+
+function openMeal(di, mi) {
+  const d = plan.days[di], m = d.meals[mi], r = recipeById(m.recipe);
+  if (!r) return;
+  showDetail(m.slot + ' · ' + d.label.split(',')[0], recipeHtml(r, m, d));
+}
+
+function openRecipe(id) {
+  const r = recipeById(id); if (!r) return;
+  const occ = occurrences(id).filter(o => o.m.cook);
+  if (occ.length === 1) return openMeal(occ[0].di, occ[0].mi);
+  let extra = '';
+  if (occ.length > 1) extra = `<div class="card"><b>Diese Woche gekocht:</b>${occ.map(o => `<div class="rec" data-d="${o.di}" data-m="${o.mi}"><div>${esc(o.d.label)} · ${esc(o.m.slot)}<div class="muted">${esc(o.m.hint || '')}</div></div><div class="chev">›</div></div>`).join('')}</div>`;
+  showDetail(r.name, recipeHtml(r, null, null, extra));
+  $('dbody').querySelectorAll('.rec[data-d]').forEach(el => el.onclick = () => openMeal(+el.dataset.d, +el.dataset.m));
+}
+
+function recipeHtml(r, m, d, extra) {
+  const lines = m && m.lines ? m.lines : r.baseLines;
+  const heading = m && m.lines ? 'Zutaten für diesen Kochvorgang' : 'Zutaten für 1 Standardportion';
+  return `<h2>${esc(r.name)}</h2>
+    <div class="muted">${esc(r.category)} · ${r.minutes} Min.${r.tags.length ? ' · ' + r.tags.map(esc).join(' · ') : ''}</div>
+    ${r.description ? `<p>${esc(r.description)}</p>` : ''}
+    ${m && m.hint ? `<div class="hint">${esc(m.hint)}</div>` : ''}
+    ${m && m.portions ? `<div class="card">${m.portions.map(esc).join('<br>')}</div>` : ''}
+    ${extra || ''}
+    <h3>${heading}</h3><div class="card"><ul class="lines">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>
+    <h3>Zubereitung</h3><div class="card"><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>
+    <p class="muted">Pro Standardportion: ${esc(r.macros)}</p>`;
+}
+
+function showDetail(title, html) {
+  $('dtitle').textContent = title;
+  $('dbody').innerHTML = html;
+  $('detail').classList.add('show');
+  $('detail').scrollTop = 0;
+  $('wake').hidden = !('wakeLock' in navigator);
+  history.pushState({ detail: true }, '', location.href);
+}
+
+function hideDetail() { $('detail').classList.remove('show'); releaseWake(); }
+
+async function toggleWake() {
+  if (wakeLock) return releaseWake();
+  try { wakeLock = await navigator.wakeLock.request('screen'); $('wake').textContent = '☀︎ Display bleibt an'; wakeLock.addEventListener('release', () => { wakeLock = null; $('wake').textContent = 'Display an'; }); }
+  catch (e) { toast('Display-anlassen nicht möglich'); }
+}
+function releaseWake() { if (wakeLock) { wakeLock.release(); wakeLock = null; } $('wake').textContent = 'Display an'; }
+
+$('back').onclick = () => history.back();
+$('wake').onclick = toggleWake;
+window.addEventListener('popstate', () => { if ($('detail').classList.contains('show')) hideDetail(); });
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; window.scrollTo(0, 0); render(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && plan) load(true); });
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!window.crypto || !crypto.subtle) $('main').innerHTML = '<div class="card">Diese Seite muss über https geöffnet werden.</div>';
+else load();
+</script>
+</body>
+</html>
