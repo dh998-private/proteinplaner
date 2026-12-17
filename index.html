@@ -70,6 +70,18 @@
   .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 78px); background:#1f2937; color:#fff; padding:9px 14px; border-radius:20px; font-size:.85rem; z-index:20; opacity:0; transition:opacity .25s; pointer-events:none; }
   .toast.show { opacity:.95; }
   input[type=url] { width:100%; font:inherit; padding:10px; border:1px solid var(--line); border-radius:10px; }
+  .seg { display:flex; background:#e3e6e1; border-radius:11px; padding:3px; margin:4px 0 10px; }
+  .seg button { flex:1; border:0; background:none; padding:8px 4px; border-radius:9px; font:inherit; font-size:.88rem; color:#374151; }
+  .seg button.on { background:#fff; font-weight:600; color:var(--green-d); box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  input[type=search] { width:100%; font:inherit; font-size:16px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; -webkit-appearance:none; appearance:none; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:8px 0 2px; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .chips button { flex-shrink:0; border:1px solid var(--line); background:#fff; border-radius:16px; padding:6px 12px; font:inherit; font-size:.85rem; color:#374151; }
+  .chips button.on { background:var(--green); border-color:var(--green); color:#fff; }
+  .t-ai { background:#eef2ff; color:#4338ca; }
+  .fav { color:#d97706; }
+  .stepper { display:flex; align-items:center; gap:10px; }
+  .stepper button { width:46px; height:40px; border:0; border-radius:10px; background:var(--green-l); color:var(--green-d); font-size:1.35rem; font-weight:700; }
+  .stepper .v { flex:1; text-align:center; font-weight:600; }
 </style>
 </head>
 <body>
@@ -84,8 +96,12 @@
 <div class="toast" id="toast"></div>
 <script>
 'use strict';
-const KEY_STORE = 'pp-key', PLAN_STORE = 'pp-last-plan';
+const KEY_STORE = 'pp-key', PLAN_STORE = 'pp-last-plan', LIB_STORE = 'pp-last-lib';
 let plan = null, tab = 'week', wakeLock = null;
+// Rezeptsammlung: state = loading | none | ok | error
+let lib = null, libIv = null, libState = 'loading', libError = '', libCat = '', libQuery = '';
+let recView = localStorage.getItem('pp-rec-view') === 'lib' ? 'lib' : 'week';
+let libPortions = Math.min(20, Math.max(0.5, +localStorage.getItem('pp-portions') || 2));
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
@@ -111,8 +127,34 @@ function currentKey() {
 
 async function decrypt(envelope, keyText) {
   const key = await crypto.subtle.importKey('raw', b64ToBytes(keyText), 'AES-GCM', false, ['decrypt']);
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(envelope.iv) }, key, b64ToBytes(envelope.data));
-  return JSON.parse(new TextDecoder().decode(plain));
+  let bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(envelope.iv) }, key, b64ToBytes(envelope.data)));
+  if (envelope.z === 'gzip') {
+    if (typeof DecompressionStream === 'undefined') { const e = new Error('gzip'); e.oldIos = true; throw e; }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+// Rezeptsammlung laden (eigene Datei; fehlt sie noch, kommt sie mit dem nächsten Hochladen vom PC).
+async function loadLibrary(keyText) {
+  let env = null;
+  try {
+    const res = await fetch('library.enc.json?t=' + Date.now(), { cache: 'no-store' });
+    if (res.ok) { env = await res.json(); try { localStorage.setItem(LIB_STORE, JSON.stringify(env)); } catch (e) { /* Speicher voll */ } }
+  } catch (e) { /* offline */ }
+  if (!env) { const saved = localStorage.getItem(LIB_STORE); if (saved) env = JSON.parse(saved); }
+  const before = libState + (libIv || '');
+  if (!env) { if (!lib) libState = 'none'; }
+  else if (env.iv !== libIv || !lib) {
+    try { lib = await decrypt(env, keyText); libIv = env.iv; libState = 'ok'; lib.recipes.forEach(r => r._hay = null); }
+    catch (e) {
+      lib = null; libState = 'error';
+      libError = e.oldIos ? 'Für die Sammlung braucht das iPhone mindestens iOS 16.4 – bitte iOS aktualisieren.'
+                          : 'Die Sammlung lässt sich nicht entschlüsseln. Bitte am PC noch einmal auf „📱 Aufs iPhone“ klicken und den QR-Code neu scannen.';
+    }
+  }
+  if (before !== libState + (libIv || '') && tab === 'recipes') renderRecipes();
 }
 
 async function load(silent) {
@@ -143,6 +185,7 @@ async function load(silent) {
   $('sub').textContent = (offline ? 'Offline · ' : '') + 'Stand ' + when;
   render();
   if (changed && silent) toast('Neuer Stand geladen');
+  loadLibrary(keyText);
 }
 
 function showKeyScreen(msg) {
@@ -285,6 +328,18 @@ function occurrences(id) {
 }
 
 function renderRecipes() {
+  const n = lib ? lib.recipes.length : null;
+  let h = `<div class="seg"><button data-v="week"${recView === 'week' ? ' class="on"' : ''}>Diese Woche (${plan.recipes.length})</button><button data-v="lib"${recView === 'lib' ? ' class="on"' : ''}>Sammlung${n != null ? ' (' + n + ')' : ''}</button></div>`;
+  h += recView === 'lib' ? libHtml() : weekRecipesHtml();
+  $('main').innerHTML = h;
+  $('main').querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+    recView = b.dataset.v; localStorage.setItem('pp-rec-view', recView); window.scrollTo(0, 0); renderRecipes();
+  });
+  if (recView === 'lib') bindLib();
+  else $('main').querySelectorAll('.rec').forEach(el => el.onclick = () => openRecipe(el.dataset.id));
+}
+
+function weekRecipesHtml() {
   const groups = {};
   plan.recipes.forEach(r => (groups[r.category] = groups[r.category] || []).push(r));
   let h = '';
@@ -296,8 +351,95 @@ function renderRecipes() {
     });
     h += '</div>';
   });
-  $('main').innerHTML = h;
-  $('main').querySelectorAll('.rec').forEach(el => el.onclick = () => openRecipe(el.dataset.id));
+  return h;
+}
+
+// ------------------------------------------------------------ Rezeptsammlung
+function libHtml() {
+  if (libState === 'loading') return '<div class="card muted">Lade Sammlung …</div>';
+  if (libState === 'none') return '<div class="card muted">Die Rezeptsammlung ist noch nicht hochgeladen. Sie kommt mit dem nächsten Hochladen vom PC (neuer Plan oder „📱 Aufs iPhone“).</div>';
+  if (libState === 'error') return `<div class="card">${esc(libError)}</div>`;
+  const cats = [...new Set(lib.recipes.map(r => r.category))];
+  const chips = ['', ...cats, '★'];
+  return `<input type="search" id="q" placeholder="Suchen: Hähnchen, Curry, Quark …" value="${esc(libQuery)}" autocomplete="off" enterkeyhint="search">
+    <div class="chips">${chips.map(c => `<button data-c="${esc(c)}"${libCat === c ? ' class="on"' : ''}>${c === '' ? 'Alle' : c === '★' ? '★ Favoriten' : esc(c)}</button>`).join('')}</div>
+    <div id="libList"></div>`;
+}
+
+function bindLib() {
+  if (libState !== 'ok') return;
+  $('q').oninput = e => { libQuery = e.target.value; renderLibList(); };
+  $('q').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+  $('main').querySelectorAll('.chips button').forEach(b => b.onclick = () => {
+    libCat = b.dataset.c;
+    $('main').querySelectorAll('.chips button').forEach(x => x.classList.toggle('on', x === b));
+    renderLibList();
+  });
+  renderLibList();
+}
+
+function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss'); }
+
+function libMatches(r, words) {
+  if (!words.length) return true;
+  if (!r._hay) r._hay = norm([r.name, r.category, r.description, ...r.tags, ...r.ing.map(i => i.n)].join(' '));
+  return words.every(w => r._hay.includes(w));
+}
+
+function planRecipeFor(r) {
+  const name = r.name.trim().toLowerCase();
+  return plan.recipes.find(p => p.id === r.id || p.name.trim().toLowerCase() === name) || null;
+}
+
+function renderLibList() {
+  const words = norm(libQuery).split(/\s+/).filter(Boolean);
+  const list = lib.recipes.filter(r => (libCat === '' || (libCat === '★' ? r.fav : r.category === libCat)) && libMatches(r, words));
+  let h = `<p class="muted" style="margin:10px 2px 0">${list.length === lib.recipes.length ? list.length + ' Rezepte' : list.length + ' von ' + lib.recipes.length + ' Rezepten'}</p>`;
+  if (!list.length) h += `<div class="card muted">Nichts gefunden${libCat === '★' ? ' – Favoriten setzt du am PC mit ★' : ''}.</div>`;
+  let cat = null;
+  list.forEach(r => {
+    if (r.category !== cat) { if (cat !== null) h += '</div>'; cat = r.category; h += `<h3>${esc(cat)}</h3><div class="card">`; }
+    h += `<div class="rec" data-id="${esc(r.id)}"><div><div style="font-weight:500">${r.fav ? '<span class="fav">★</span> ' : ''}${esc(r.name)}${r.ai ? '<span class="tag t-ai">KI</span>' : ''}${planRecipeFor(r) ? '<span class="tag t-plus">diese Woche</span>' : ''}</div><div class="muted">${r.minutes} Min. · ${r.kcal} kcal · ${r.protein} g Protein</div></div><div class="chev">›</div></div>`;
+  });
+  if (cat !== null) h += '</div>';
+  $('libList').innerHTML = h;
+  $('libList').querySelectorAll('.rec').forEach(el => el.onclick = () => openLibRecipe(el.dataset.id));
+}
+
+const PLURAL = { Zehe: 'Zehen', Scheibe: 'Scheiben', Dose: 'Dosen', Packung: 'Packungen', Prise: 'Prisen', Handvoll: 'Handvoll' };
+function fmtNum(v) { return v.toLocaleString('de-DE', { maximumFractionDigits: 2, useGrouping: false }); }
+
+// Wie in der App: g/ml ganzzahlig, sonst eine Nachkommastelle; deutsche Mehrzahl der Einheit.
+function ingText(i, portions) {
+  if (!i.a) return i.n;
+  let v = i.a * portions;
+  v = (i.u === 'g' || i.u === 'ml') ? Math.round(v) : Math.round(v * 10) / 10;
+  let u = i.u || '';
+  if (Math.abs(v - 1) > 0.001 && PLURAL[u]) u = PLURAL[u];
+  return (fmtNum(v) + ' ' + u).trim() + ' ' + i.n;
+}
+
+function openLibRecipe(id) {
+  const r = lib && lib.recipes.find(x => x.id === id); if (!r) return;
+  const inPlan = planRecipeFor(r);
+  showDetail(r.name, `<h2>${r.fav ? '<span class="fav">★</span> ' : ''}${esc(r.name)}</h2>
+    <div class="muted">${esc(r.category)} · ${r.minutes} Min.${r.ai ? ' · von der KI' : ''}${r.tags.length ? ' · ' + r.tags.map(esc).join(' · ') : ''}</div>
+    ${r.description ? `<p>${esc(r.description)}</p>` : ''}
+    ${inPlan ? '<button class="btn sec" id="toPlan">Diese Woche eingeplant – Mengen aus dem Plan</button>' : ''}
+    <h3>Zutaten</h3><div class="card">
+      <div class="stepper"><button id="pm" aria-label="Weniger Portionen">−</button><span class="v" id="pv"></span><button id="pp" aria-label="Mehr Portionen">+</button></div>
+      <ul class="lines" id="ing" style="margin-top:8px"></ul></div>
+    <h3>Zubereitung</h3><div class="card"><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>
+    <p class="muted">Pro Standardportion: ${r.kcal} kcal · ${r.protein} g Protein · ${r.carbs} g KH · ${r.fat} g Fett</p>`);
+  const draw = () => {
+    $('pv').textContent = fmtNum(libPortions) + (libPortions === 1 ? ' Portion' : ' Portionen');
+    $('ing').innerHTML = r.ing.map(i => `<li>${esc(ingText(i, libPortions))}</li>`).join('');
+    localStorage.setItem('pp-portions', String(libPortions));
+  };
+  $('pm').onclick = () => { libPortions = Math.max(0.5, libPortions - (libPortions <= 1 ? 0.5 : 1)); draw(); };
+  $('pp').onclick = () => { libPortions = Math.min(20, libPortions + (libPortions < 1 ? 0.5 : 1)); draw(); };
+  if (inPlan) $('toPlan').onclick = () => openRecipe(inPlan.id);
+  draw();
 }
 
 // ------------------------------------------------------------ Detail
@@ -336,10 +478,13 @@ function recipeHtml(r, m, d, extra) {
 function showDetail(title, html) {
   $('dtitle').textContent = title;
   $('dbody').innerHTML = html;
+  const wasOpen = $('detail').classList.contains('show');
   $('detail').classList.add('show');
   $('detail').scrollTop = 0;
   $('wake').hidden = !('wakeLock' in navigator);
-  history.pushState({ detail: true }, '', location.href);
+  // Wechsel innerhalb der Detailansicht ersetzt den Eintrag – „Zurück“ führt immer direkt zur Liste.
+  if (wasOpen) history.replaceState({ detail: true }, '', location.href);
+  else history.pushState({ detail: true }, '', location.href);
 }
 
 function hideDetail() { $('detail').classList.remove('show'); releaseWake(); }
