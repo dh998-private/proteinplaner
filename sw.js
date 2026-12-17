@@ -1,4 +1,4 @@
-// Service Worker: hält die App und den letzten Plan offline bereit.
+// Service Worker: hält die App, den letzten Plan und die Rezeptsammlung offline bereit.
 const CACHE = 'proteinplaner-v1';
 const SHELL = ['./', './index.html', './icon-180.png'];
 
@@ -16,11 +16,13 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
 
-  // Plan: immer zuerst frisch aus dem Netz, sonst die letzte gespeicherte Fassung.
-  if (url.pathname.endsWith('/plan.enc.json')) {
+  // Plan und Rezeptsammlung: immer zuerst frisch aus dem Netz, sonst die letzte gespeicherte Fassung.
+  const data = /\/(plan|library)\.enc\.json$/.exec(url.pathname);
+  if (data) {
+    const name = './' + data[1] + '.enc.json';
     e.respondWith(fetch(e.request, { cache: 'no-store' })
-      .then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put('./plan.enc.json', copy)); } return res; })
-      .catch(() => caches.match('./plan.enc.json')));
+      .then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(name, copy)); } return res; })
+      .catch(() => caches.match(name)));
     return;
   }
 
