@@ -82,10 +82,6 @@
   .stepper { display:flex; align-items:center; gap:10px; }
   .stepper button { width:46px; height:40px; border:0; border-radius:10px; background:var(--green-l); color:var(--green-d); font-size:1.35rem; font-weight:700; }
   .stepper .v { flex:1; text-align:center; font-weight:600; }
-  .pic { background:#e3efe6 center/cover no-repeat; display:flex; align-items:center; justify-content:center; flex-shrink:0; overflow:hidden; border-radius:10px; font-size:1.35rem; }
-  .pic.loaded > span { display:none; }
-  .pic.th { width:54px; height:54px; }
-  .pic.hero { width:100%; aspect-ratio:3/2; border-radius:14px; font-size:3rem; margin:2px 0 12px; }
   .meal .info { flex:1; min-width:0; }
   .meal .info .slot2 { font-size:.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
   .rec { align-items:center; }
@@ -111,7 +107,6 @@ let lib = null, libIv = null, libState = 'loading', libError = '', libCat = '', 
 let recView = localStorage.getItem('pp-rec-view') === 'lib' ? 'lib' : 'week';
 let libPortions = Math.min(20, Math.max(0.5, +localStorage.getItem('pp-portions') || 2));
 let aesKeyObj = null, aesKeyText = null;
-const imgCache = new Map();
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
@@ -149,49 +144,6 @@ async function decrypt(envelope, keyText) {
     bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   }
   return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-// ------------------------------------------------------------ Bilder (verschlüsselt: 12 Byte IV + Chiffrat)
-function loadImage(id) {
-  if (!imgCache.has(id)) {
-    imgCache.set(id, (async () => {
-      const res = await fetch('img/' + id + '.bin');
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const buf = new Uint8Array(await res.arrayBuffer());
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, await aesKey(currentKey()), buf.slice(12));
-      return URL.createObjectURL(new Blob([plain], { type: 'image/jpeg' }));
-    })().catch(e => { imgCache.delete(id); throw e; }));
-  }
-  return imgCache.get(id);
-}
-
-function catIcon(cat) { return cat === 'Frühstück' ? '🍳' : cat === 'Snack' ? '🥗' : '🍽'; }
-
-// Bild-ID eines Rezepts – Plan-Rezepte ohne Bild bekommen es über den Namen aus der Sammlung.
-function imgFor(r) {
-  if (!r) return null;
-  if (r.img) return r.img;
-  if (!lib) return null;
-  const name = r.name.trim().toLowerCase();
-  const l = lib.recipes.find(x => x.id === r.id || x.name.trim().toLowerCase() === name);
-  return l && l.img || null;
-}
-
-function picHtml(r, cls) {
-  const id = imgFor(r);
-  return `<div class="pic ${cls}"${id ? ` data-img="${esc(id)}"` : ''}><span>${catIcon(r && r.category)}</span></div>`;
-}
-
-const picObserver = 'IntersectionObserver' in window
-  ? new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { picObserver.unobserve(e.target); showPic(e.target); } }), { rootMargin: '400px' })
-  : null;
-
-function showPic(el) {
-  loadImage(el.dataset.img).then(url => { el.style.backgroundImage = `url("${url}")`; el.classList.add('loaded'); }).catch(() => {});
-}
-
-function hydrate(root) {
-  root.querySelectorAll('.pic[data-img]:not(.loaded)').forEach(el => picObserver ? picObserver.observe(el) : showPic(el));
 }
 
 // Rezeptsammlung laden (eigene Datei; fehlt sie noch, kommt sie mit dem nächsten Hochladen vom PC).
@@ -286,13 +238,11 @@ function renderWeek() {
   plan.days.forEach((d, di) => {
     h += `<div class="card day${d.date === today ? ' today' : ''}" id="day-${d.date}"><h2>${esc(d.label)}${d.date === today ? ' · heute' : ''}</h2><div class="tot">${d.totals.map(esc).join(' · ')}</div>`;
     d.meals.forEach((m, mi) => {
-      const r = recipeById(m.recipe);
-      h += `<div class="meal" data-d="${di}" data-m="${mi}">${picHtml(r, 'th')}<div class="info"><div class="slot2">${esc(m.slot)}</div><div class="nm"><span class="${m.skipped ? 'off' : ''}">${esc(m.name)}</span>${mealTags(m)}</div></div><div class="chev">›</div></div>`;
+      h += `<div class="meal" data-d="${di}" data-m="${mi}"><div class="info"><div class="slot2">${esc(m.slot)}</div><div class="nm"><span class="${m.skipped ? 'off' : ''}">${esc(m.name)}</span>${mealTags(m)}</div></div><div class="chev">›</div></div>`;
     });
     h += '</div>';
   });
   $('main').innerHTML = h;
-  hydrate($('main'));
   $('main').querySelectorAll('.meal').forEach(el => el.onclick = () => openMeal(+el.dataset.d, +el.dataset.m));
   const t = $('day-' + today);
   if (t && !renderWeek.scrolled) { renderWeek.scrolled = true; t.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); }
@@ -396,7 +346,7 @@ function renderRecipes() {
     recView = b.dataset.v; localStorage.setItem('pp-rec-view', recView); window.scrollTo(0, 0); renderRecipes();
   });
   if (recView === 'lib') bindLib();
-  else { hydrate($('main')); $('main').querySelectorAll('.rec').forEach(el => el.onclick = () => openRecipe(el.dataset.id)); }
+  else { $('main').querySelectorAll('.rec').forEach(el => el.onclick = () => openRecipe(el.dataset.id)); }
 }
 
 function weekRecipesHtml() {
@@ -407,7 +357,7 @@ function weekRecipesHtml() {
     h += `<h3>${esc(cat)}</h3><div class="card">`;
     groups[cat].forEach(r => {
       const when = occurrences(r.id).filter(o => !o.m.skipped && !o.m.leftover).map(o => o.d.label.split(',')[0].slice(0, 2)).join(', ');
-      h += `<div class="rec" data-id="${esc(r.id)}">${picHtml(r, 'th')}<div class="rt"><div style="font-weight:500">${esc(r.name)}</div><div class="muted">${r.minutes} Min.${when ? ' · ' + esc(when) : ''}</div></div><div class="chev">›</div></div>`;
+      h += `<div class="rec" data-id="${esc(r.id)}"><div class="rt"><div style="font-weight:500">${esc(r.name)}</div><div class="muted">${r.minutes} Min.${when ? ' · ' + esc(when) : ''}</div></div><div class="chev">›</div></div>`;
     });
     h += '</div>';
   });
@@ -459,11 +409,10 @@ function renderLibList() {
   let cat = null;
   list.forEach(r => {
     if (r.category !== cat) { if (cat !== null) h += '</div>'; cat = r.category; h += `<h3>${esc(cat)}</h3><div class="card">`; }
-    h += `<div class="rec" data-id="${esc(r.id)}">${picHtml(r, 'th')}<div class="rt"><div style="font-weight:500">${r.fav ? '<span class="fav">★</span> ' : ''}${esc(r.name)}${r.ai ? '<span class="tag t-ai">KI</span>' : ''}${planRecipeFor(r) ? '<span class="tag t-plus">diese Woche</span>' : ''}</div><div class="muted">${r.minutes} Min. · ${r.kcal} kcal · ${r.protein} g Protein</div></div><div class="chev">›</div></div>`;
+    h += `<div class="rec" data-id="${esc(r.id)}"><div class="rt"><div style="font-weight:500">${r.fav ? '<span class="fav">★</span> ' : ''}${esc(r.name)}${r.ai ? '<span class="tag t-ai">KI</span>' : ''}${planRecipeFor(r) ? '<span class="tag t-plus">diese Woche</span>' : ''}</div><div class="muted">${r.minutes} Min. · ${r.kcal} kcal · ${r.protein} g Protein</div></div><div class="chev">›</div></div>`;
   });
   if (cat !== null) h += '</div>';
   $('libList').innerHTML = h;
-  hydrate($('libList'));
   $('libList').querySelectorAll('.rec').forEach(el => el.onclick = () => openLibRecipe(el.dataset.id));
 }
 
@@ -483,7 +432,7 @@ function ingText(i, portions) {
 function openLibRecipe(id) {
   const r = lib && lib.recipes.find(x => x.id === id); if (!r) return;
   const inPlan = planRecipeFor(r);
-  showDetail(r.name, `${picHtml(r, 'hero')}<h2>${r.fav ? '<span class="fav">★</span> ' : ''}${esc(r.name)}</h2>
+  showDetail(r.name, `<h2>${r.fav ? '<span class="fav">★</span> ' : ''}${esc(r.name)}</h2>
     <div class="muted">${esc(r.category)} · ${r.minutes} Min.${r.ai ? ' · von der KI' : ''}${r.tags.length ? ' · ' + r.tags.map(esc).join(' · ') : ''}</div>
     ${r.description ? `<p>${esc(r.description)}</p>` : ''}
     ${inPlan ? '<button class="btn sec" id="toPlan">Diese Woche eingeplant – Mengen aus dem Plan</button>' : ''}
@@ -525,7 +474,7 @@ function openRecipe(id) {
 function recipeHtml(r, m, d, extra) {
   const lines = m && m.lines ? m.lines : r.baseLines;
   const heading = m && m.lines ? 'Zutaten für diesen Kochvorgang' : 'Zutaten für 1 Standardportion';
-  return `${picHtml(r, 'hero')}<h2>${esc(r.name)}</h2>
+  return `<h2>${esc(r.name)}</h2>
     <div class="muted">${esc(r.category)} · ${r.minutes} Min.${r.tags.length ? ' · ' + r.tags.map(esc).join(' · ') : ''}</div>
     ${r.description ? `<p>${esc(r.description)}</p>` : ''}
     ${m && m.hint ? `<div class="hint">${esc(m.hint)}</div>` : ''}
@@ -539,7 +488,6 @@ function recipeHtml(r, m, d, extra) {
 function showDetail(title, html) {
   $('dtitle').textContent = title;
   $('dbody').innerHTML = html;
-  hydrate($('dbody'));
   const wasOpen = $('detail').classList.contains('show');
   $('detail').classList.add('show');
   $('detail').scrollTop = 0;
